@@ -1,0 +1,68 @@
+# 운영 compose. 서버의 /opt/stockgraph 에 deploy.sh 가 이 파일을 내려받아 쓴다.
+#   docker compose -p stockgraph -f docker-compose.prod.yml --env-file .env up -d
+# 필요한 .env 값: DB_PASSWORD, TAG(deploy.sh 가 넣음). 나머지는 아래 기본값을 쓴다.
+# 메모리 합계 약 1.5GB (서버 가용 약 4GB, Bookmate·마인크래프트와 공유).
+name: stockgraph
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: stockgraph
+      POSTGRES_USER: stockgraph
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD 가 .env 에 없다}
+      TZ: UTC
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stockgraph -d stockgraph"]
+      interval: 5s
+      retries: 10
+    mem_limit: 512m
+    logging: *logging
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    # 캐시 전용: 디스크에 쓰지 않고, 가득 차면 오래된 키부터 버린다
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "96mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+    mem_limit: 128m
+    logging: *logging
+
+  backend:
+    image: ghcr.io/ar2723/stockgraph-backend:${TAG:-latest}
+    restart: unless-stopped
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/stockgraph
+      DB_USERNAME: stockgraph
+      DB_PASSWORD: ${DB_PASSWORD}
+      REDIS_HOST: redis
+      STOCKGRAPH_COLLECTOR_ENABLED: ${STOCKGRAPH_COLLECTOR_ENABLED:-true}
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    mem_limit: 768m
+    logging: *logging
+
+  frontend:
+    image: ghcr.io/ar2723/stockgraph-frontend:${TAG:-latest}
+    restart: unless-stopped
+    # 외부에는 호스트 nginx 만 연다. 포트는 Bookmate 와 겹치지 않게 .env 로 바꿀 수 있다
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-8090}:80"
+    depends_on:
+      backend: { condition: service_healthy }
+    mem_limit: 64m
+    logging: *logging
+
+volumes:
+  pgdata:

@@ -89,7 +89,8 @@
 ## 7. 운영·배포 환경
 - 서버: Bookmate 와 같은 미니 PC(Ubuntu 24.04, Docker, 호스트 nginx + certbot). 2026-11-15 기준 사용 가능 메모리 약 4.1GB.
 - 도메인: 새 무료 도메인을 발급받아 Bookmate 와 분리된 nginx server 블록으로 운영 **[도메인명 미정]**.
-- 배포 흐름: `main` push → GitHub Actions 에서 테스트·Docker 이미지 빌드 → GHCR 에 push → SSH 로 서버에서 `docker compose pull && up -d` → 운영 스모크(`scripts/smoke.sh`).
+- 배포 흐름: `main` push → GitHub Actions 에서 테스트·Docker 이미지 빌드 → GHCR 에 push → SSH 로 서버에서 `docker compose pull && up -d` → 운영 스모크(`scripts/smoke.sh`). 상세는 `docs/deploy.md`.
+- 배포 SSH 키: 저장소 전용 키를 따로 두고 `authorized_keys` 강제 명령으로 `deploy.sh` 만 실행되게 제한한다 (확정 2026-12-03).
 - 컨테이너: backend, frontend(정적 파일 + `/api` 프록시), postgres, redis. 포트는 `127.0.0.1` 에만 바인딩하고 외부는 호스트 nginx 만 연다.
 - 메모리 제한: 컨테이너마다 `mem_limit`, JVM 은 `-XX:MaxRAMPercentage` 로 제한.
 - 시크릿: 서버의 `.env`(git 미포함), GitHub Secrets.
@@ -131,7 +132,7 @@
 | Phase 0 기반 정비 | git, 모노레포 골격, CLAUDE.md, test-runner 이식, 이 문서 보강 | 빌드되는 빈 프로젝트 | 완료 (2026-11-15) |
 | Phase 1 요구사항 확정 | 이 문서의 [미정] 해소, 백로그(Issues) 작성 | 확정된 project.md, Issues | 핵심 결정 완료 (2026-11-15), 나머지는 진행하며 확정 |
 | Phase 2 설계 + PoC | 무료 API 실제 호출, ERD, API 명세, 아키텍처 다이어그램 | ERD, OpenAPI 초안, ADR | |
-| Sprint 1 | 지표 1개로 수집→DB→API→차트→CI/CD→운영 배포 관통 | 외부 접속되는 첫 화면 | BTC 수집·API·차트 완료, CI/CD·배포 남음 |
+| Sprint 1 | 지표 1개로 수집→DB→API→차트→CI/CD→운영 배포 관통 | 외부 접속되는 첫 화면 | BTC 수집·API·차트, CI/CD·배포 파일 완료(`docs/deploy.md`). 서버 설정·도메인 남음 |
 | Sprint 2 | 나머지 지표, Redis 캐싱, 장애 처리 | 다중 지표 대시보드 | |
 | Sprint 3 | 뉴스 수집 + 연관성(키워드+시간), 차트 뉴스 마커 | 핵심 기능 | |
 | Sprint 4 | 관리자 인증·화면 | `/admin` | |

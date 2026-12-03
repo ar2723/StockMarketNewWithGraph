@@ -57,11 +57,10 @@ fi
 if [ "$QUICK" = 1 ]; then echo "스모크(quick): 통과 1/1"; exit 0; fi
 
 # 2. 공개 화면/API: GET 200 (화면은 SPA 라 index.html 이 내려온다)
-for p in / ; do
+for p in / /api/indicators ; do
 	expect_code GET "$p" 200
 	expect_code HEAD "$p" 200
 done
-# TODO(Sprint 1~): /api/indicators 등 공개 API 추가
 
 # 3. 노출되면 안 되는 것: actuator 의 health/info 외 엔드포인트
 expect_code GET /actuator/env 404
