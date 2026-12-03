@@ -76,6 +76,10 @@ sudo bash /tmp/nginx-setup.sh --port 8090      # 사이트 끄기: sudo bash /tm
 
 운영 스모크: `scripts/smoke.sh` (기본 BASE_URL 이 운영 도메인)
 
+- 서버 fail2ban(`nginx-scan`)은 경로에 `actuator` 가 든 요청을 스캔으로 센다(하루 3회면 차단, 반복하면 길어짐). 2026-12-03 스모크를 두 번 돌려 개발 PC IP 가 차단됐다.
+- 그래서 `/actuator/health` 만 필터 예외로 두고(서버 `~/security/fail2ban/install-v4-health.sh`, 사용자가 sudo 로 적용), `/actuator/env` 노출 확인은 스모크가 SSH 로 서버 안에서 한다(127.0.0.1 은 차단 예외). SSH 별칭이 없으면 그 항목은 건너뛴다(`SMOKE_SSH` 로 지정).
+- 스모크는 한 번에 여러 번 돌리지 않는다.
+
 ## 수동 배포·롤백
 
 ```bash

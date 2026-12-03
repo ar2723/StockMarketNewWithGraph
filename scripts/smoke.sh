@@ -62,7 +62,19 @@ for p in / /api/indicators ; do
 done
 
 # 3. 노출되면 안 되는 것: actuator 의 health/info 외 엔드포인트
-expect_code GET /actuator/env 404
+# 바깥에서 /actuator/* 를 부르면 서버 fail2ban(nginx-scan)이 스캔으로 세어 이 PC 의 IP 를 차단한다
+# (2026-12-03 실제 차단됨, /actuator/health 만 예외). 그래서 SSH 로 서버 안에서 호스트 nginx 를 거쳐 확인한다.
+# 서버 안 요청은 127.0.0.1 이라 차단 예외다. SSH 별칭은 SMOKE_SSH, 없으면 ~/.ssh/config 에서 찾고, 그래도 없으면 건너뛴다.
+SSH_BIN=ssh; [ -x /c/Windows/System32/OpenSSH/ssh.exe ] && SSH_BIN=/c/Windows/System32/OpenSSH/ssh.exe  # Windows ssh-agent
+SSH_ALIAS="${SMOKE_SSH:-$(awk 'tolower($1)=="host" && ($2=="bookmate" || $2=="hannoon") {print $2; exit}' ~/.ssh/config 2>/dev/null)}"
+if [ -n "$SSH_ALIAS" ]; then
+	r=$("$SSH_BIN" -o BatchMode=yes -o ConnectTimeout=8 "$SSH_ALIAS" \
+		"curl -sk -o /dev/null --max-time 10 -w '%{http_code}' --resolve $HOST:443:127.0.0.1 https://$HOST/actuator/env" 2>/dev/null)
+	if [ -n "$r" ]; then [ "$r" = 404 ] && ok || bad "GET /actuator/env (서버 안)" 404 "$r"
+	else echo "INFO  /actuator/env 확인 건너뜀: SSH($SSH_ALIAS) 실패"; fi
+else
+	echo "INFO  /actuator/env 확인 건너뜀: SSH 별칭 없음(SMOKE_SSH 로 지정)"
+fi
 
 # 4. http -> https
 expect_redirect GET "http://$HOST/" 301 "https://$HOST/"

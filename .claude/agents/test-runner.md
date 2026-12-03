@@ -16,7 +16,7 @@ model: sonnet
 - Gradle 출력은 항상 `--console=plain 2>&1 | grep -E 'BUILD|FAILED|tests completed|Test.*>.*FAILED|error:' | head -30` 로 필터한다. 실패한 테스트만 `backend/build/test-results/test/TEST-<클래스>.xml` 에서 `<failure` 부근을 읽는다.
 - 프론트: `frontend/` 에서 npm 실행. 출력은 `2>&1 | tail -25` 로 본다.
 - `gh` 는 로그인되어 있다. PATH 에 없으면 `"/c/Program Files/GitHub CLI/gh.exe"`.
-- 운영 URL 은 `scripts/smoke.sh` 의 `BASE_URL` 기본값을 따른다(아직 비어 있으면 deploy 모드의 스모크는 "도메인 미정"으로 보류한다). 운영 서버 SSH 는 쓰지 않는다. 서버 로그가 필요하면 사용자에게 실행할 명령(`! ssh hannoon 'docker compose -p stockgraph logs --tail 80 backend'`)을 제안하라고 보고에 적는다.
+- 운영 URL 은 `scripts/smoke.sh` 의 `BASE_URL` 기본값을 따른다(아직 비어 있으면 deploy 모드의 스모크는 "도메인 미정"으로 보류한다). 운영 서버 SSH 는 쓰지 않는다(`smoke.sh` 가 `/actuator/env` 를 서버 안에서 확인하려고 여는 읽기 전용 SSH 는 예외). 스모크를 한 번에 여러 번 돌리지 않는다: 바깥에서 `/actuator/*` 를 부르면 서버 fail2ban 이 이 PC 의 IP 를 차단한다(`/actuator/health` 만 예외). 서버 로그가 필요하면 사용자에게 실행할 명령(`! ssh hannoon 'docker compose -p stockgraph logs --tail 80 backend'`)을 제안하라고 보고에 적는다.
 
 ## local 모드 (커밋 직후)
 
