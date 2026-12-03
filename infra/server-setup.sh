@@ -5,14 +5,17 @@
 #   bash /tmp/stockgraph-setup.sh --host <GitHub Actions 가 접속할 외부 주소> [--port <외부 SSH 포트>]
 #
 # 하는 일
-#   1. /opt/stockgraph 생성, deploy.sh 설치(항상 최신으로 갱신)
+#   1. ~/stockgraph 생성, deploy.sh 설치(항상 최신으로 갱신)
+#      홈 아래에 두는 이유: 서버 docker 가 snap 이라 /opt 등 홈 밖 경로를 읽지 못한다.
+#      예전 위치(/opt/stockgraph)에 설치돼 있으면 .env 를 옮기고 키의 강제 명령 경로도 바꾼다.
 #   2. .env 생성(DB 비밀번호 랜덤, 빈 포트 자동 선택). 이미 있으면 건드리지 않는다
 #   3. 배포 전용 SSH 키 생성 → authorized_keys 에 deploy.sh 강제 명령으로 등록
 #   4. GitHub Secrets 에 넣을 값 출력. 개인키는 화면에만 보여 주고 Enter 를 누르면 서버에서 지운다
 # 배포 사용자는 이 스크립트를 실행한 사용자다(docker 를 sudo 없이 쓸 수 있어야 한다).
 set -euo pipefail
 
-DIR=/opt/stockgraph
+DIR="$HOME/stockgraph"
+OLD_DIR=/opt/stockgraph
 RAW=https://raw.githubusercontent.com/ar2723/StockMarketNewWithGraph/main
 KEY_COMMENT=stockgraph-deploy
 HOST=""; PORT=""
@@ -45,8 +48,11 @@ echo "OK"
 
 # 1. 디렉터리와 deploy.sh
 step "1. $DIR, deploy.sh"
-if [ ! -d "$DIR" ]; then sudo mkdir -p "$DIR"; fi
-[ -w "$DIR" ] || sudo chown "$USER": "$DIR"
+mkdir -p "$DIR"
+if [ -f "$OLD_DIR/.env" ] && [ ! -f "$DIR/.env" ]; then
+	cp -p "$OLD_DIR/.env" "$DIR/.env"
+	echo "예전 위치의 .env 를 옮겼다. $OLD_DIR 는 확인 후 직접 지운다: sudo rm -r $OLD_DIR"
+fi
 curl -fsSL --retry 3 -o "$DIR/deploy.sh.new" "$RAW/infra/deploy.sh"
 chmod 755 "$DIR/deploy.sh.new" && mv "$DIR/deploy.sh.new" "$DIR/deploy.sh"
 echo "deploy.sh 설치 완료"
@@ -73,6 +79,11 @@ AUTH=~/.ssh/authorized_keys
 mkdir -p ~/.ssh && chmod 700 ~/.ssh && touch "$AUTH" && chmod 600 "$AUTH"
 PRIV=""
 if grep -q " $KEY_COMMENT\$" "$AUTH"; then
+	if grep " $KEY_COMMENT\$" "$AUTH" | grep -q "command=\"$OLD_DIR/deploy.sh\""; then
+		cp -p "$AUTH" "$AUTH.bak.$(date +%Y%m%d%H%M%S)"
+		sed -i "/ $KEY_COMMENT\$/ s|command=\"$OLD_DIR/deploy.sh\"|command=\"$DIR/deploy.sh\"|" "$AUTH"
+		echo "등록된 키의 강제 명령 경로를 $DIR/deploy.sh 로 바꿨다 (백업: $AUTH.bak.*)"
+	fi
 	echo "이미 등록된 키가 있다. 새로 만들지 않는다."
 	echo "키를 바꾸려면 $AUTH 에서 '$KEY_COMMENT' 줄을 지우고 다시 실행한다."
 else

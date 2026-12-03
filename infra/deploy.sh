@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# 운영 서버 배포 스크립트. 서버의 /opt/stockgraph/deploy.sh 에 한 번 복사해 두고,
+# 운영 서버 배포 스크립트. 서버의 ~/stockgraph/deploy.sh 에 두고(infra/server-setup.sh 가 설치),
 # 배포 전용 SSH 키의 authorized_keys 강제 명령(command=)으로만 실행되게 한다(설치: docs/deploy.md).
 #
 # GitHub Actions 는 `ssh <서버> <커밋 SHA>` 로 접속한다. 강제 명령이 걸려 있으면 그 SHA 는
 # SSH_ORIGINAL_COMMAND 로 들어온다. 키가 유출되어도 이 스크립트 말고는 실행할 수 없다.
-#   수동 배포·롤백: /opt/stockgraph/deploy.sh <커밋 SHA>
+#   수동 배포·롤백: ~/stockgraph/deploy.sh <커밋 SHA>
+# 디렉터리를 홈 아래에 두는 이유: 서버 docker 가 snap 이라 /opt 등 홈 밖 경로를 읽지 못한다.
 set -euo pipefail
 
-DIR=/opt/stockgraph
+DIR="$HOME/stockgraph"
 REPO=ar2723/StockMarketNewWithGraph
 SHA="${1:-${SSH_ORIGINAL_COMMAND:-}}"
 
@@ -26,7 +27,7 @@ curl -fsSL --retry 3 -o docker-compose.prod.yml.new \
 	"https://raw.githubusercontent.com/$REPO/$SHA/infra/docker-compose.prod.yml"
 mv docker-compose.prod.yml.new docker-compose.prod.yml
 
-compose() { TAG="$SHA" docker compose -p stockgraph -f docker-compose.prod.yml --env-file .env "$@"; }
+compose() { TAG="$SHA" docker compose -p stockgraph -f "$DIR/docker-compose.prod.yml" --env-file "$DIR/.env" "$@"; }
 
 compose pull --quiet
 compose up -d --wait --wait-timeout 180

@@ -13,6 +13,10 @@
                                                                  └─ /api, /actuator → backend:8080 ─ postgres, redis
 ```
 
+## 서버 디렉터리는 ~/stockgraph
+
+서버의 docker 가 snap 패키지라 AppArmor 격리로 홈 밖 경로(`/opt` 등)를 읽지 못한다. `/opt` 에 두었을 때 `couldn't find env file: /var/lib/snapd/void/.env` 로 배포가 실패했다(2026-12-03). 그래서 compose 파일과 `.env` 를 홈 아래에 두고 절대 경로로 넘긴다.
+
 ## 보안 설계: 배포 키는 deploy.sh 만 실행할 수 있다
 
 - 이 저장소 전용 ed25519 키를 따로 만든다. 유출되면 이 키만 폐기한다.
@@ -31,9 +35,9 @@ bash /tmp/stockgraph-setup.sh --host <외부 주소> [--port <외부 SSH 포트>
 ```
 
 `infra/server-setup.sh` 가 하는 일:
-1. `/opt/stockgraph` 생성, `deploy.sh` 설치
+1. `~/stockgraph` 생성, `deploy.sh` 설치
 2. `.env` 생성: DB 비밀번호 랜덤, 8090 부터 빈 포트를 골라 `FRONTEND_PORT` 로 기록
-3. 배포 전용 ed25519 키 생성, `authorized_keys` 에 `command="/opt/stockgraph/deploy.sh"` 로 등록
+3. 배포 전용 ed25519 키 생성, `authorized_keys` 에 `command="/home/<사용자>/stockgraph/deploy.sh"`(절대 경로)로 등록
 4. 아래 Secrets 값 출력. `DEPLOY_KNOWN_HOSTS` 는 서버의 호스트 공개키로 직접 만든다(네트워크로 받아 오는 `ssh-keyscan` 보다 믿을 수 있다). 개인키는 화면에 한 번 보여 주고 Enter 를 누르면 서버에서 지운다
 
 ## GitHub 설정 (Settings → Secrets and variables → Actions)
@@ -57,7 +61,7 @@ bash /tmp/stockgraph-setup.sh --host <외부 주소> [--port <외부 SSH 포트>
 ## 수동 배포·롤백
 
 ```bash
-ssh <서버> /opt/stockgraph/deploy.sh <배포할 커밋 SHA>   # 개인 계정으로 접속해서 실행
-cat /opt/stockgraph/.deployed                           # 현재 배포된 SHA
+ssh <서버> ~/stockgraph/deploy.sh <배포할 커밋 SHA>   # 개인 계정으로 접속해서 실행
+cat ~/stockgraph/.deployed                           # 현재 배포된 SHA
 docker compose -p stockgraph logs --tail 80 backend
 ```
