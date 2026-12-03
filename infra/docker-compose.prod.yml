@@ -64,5 +64,12 @@ services:
     mem_limit: 64m
     logging: *logging
 
+networks:
+  default:
+    # 브리지 이름을 고정한다. 서버 firewalld 가 zone 에 없는 인터페이스의 forward 를 거부하므로
+    # 이 이름을 docker zone 에 등록해 둔다(infra/firewalld-bridge.sh). 이름이 무작위면 규칙을 못 건다.
+    driver_opts:
+      com.docker.network.bridge.name: br-stockgraph
+
 volumes:
   pgdata:

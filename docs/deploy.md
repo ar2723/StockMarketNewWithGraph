@@ -40,6 +40,18 @@ bash /tmp/stockgraph-setup.sh --host <외부 주소> [--port <외부 SSH 포트>
 3. 배포 전용 ed25519 키 생성, `authorized_keys` 에 `command="/home/<사용자>/stockgraph/deploy.sh"`(절대 경로)로 등록
 4. 아래 Secrets 값 출력. `DEPLOY_KNOWN_HOSTS` 는 서버의 호스트 공개키로 직접 만든다(네트워크로 받아 오는 `ssh-keyscan` 보다 믿을 수 있다). 개인키는 화면에 한 번 보여 주고 Enter 를 누르면 서버에서 지운다
 
+## firewalld: compose 브리지 등록 (한 번만, 사용자가 sudo 로 실행)
+
+서버는 firewalld 를 쓰고, firewalld 는 zone 에 없는 인터페이스를 지나는 forward 를 `reject with icmpx admin-prohibited` 로 거부한다. `docker0` 은 Docker 가 `docker` zone 에 넣지만, snap docker 는 compose 가 만든 브리지를 넣지 못한다. 그래서 컨테이너끼리 통신이 막혀 backend 가 postgres 에 `NoRouteToHostException` 으로 실패했다(2026-12-03, `net.bridge.bridge-nf-call-iptables=1` 이라 같은 브리지 안 트래픽도 forward 규칙을 탄다).
+
+- compose 네트워크 브리지 이름을 `br-stockgraph` 로 고정하고(`docker-compose.prod.yml`), 이 이름을 `docker` zone 에 등록한다.
+- `firewall-cmd --reload` 는 쓰지 않는다. reload 하면 fail2ban 이 런타임에 넣은 차단 규칙이 사라진다. 런타임과 영구 설정에 각각 추가한다.
+
+```bash
+curl -fsSL -o /tmp/firewalld-bridge.sh https://raw.githubusercontent.com/ar2723/StockMarketNewWithGraph/main/infra/firewalld-bridge.sh
+sudo bash /tmp/firewalld-bridge.sh          # 원복: sudo bash /tmp/firewalld-bridge.sh --undo
+```
+
 ## GitHub 설정 (Settings → Secrets and variables → Actions)
 
 | 종류 | 이름 | 값 |
@@ -61,7 +73,8 @@ bash /tmp/stockgraph-setup.sh --host <외부 주소> [--port <외부 SSH 포트>
 ## 수동 배포·롤백
 
 ```bash
-ssh <서버> ~/stockgraph/deploy.sh <배포할 커밋 SHA>   # 개인 계정으로 접속해서 실행
+gh workflow run ci --ref main                         # 현재 main 을 빌드·배포 (로컬에서)
+ssh <서버> ~/stockgraph/deploy.sh <배포할 커밋 SHA>   # 이미 GHCR 에 있는 이미지로 롤백 (개인 계정)
 cat ~/stockgraph/.deployed                           # 현재 배포된 SHA
 docker compose -p stockgraph logs --tail 80 backend
 ```
