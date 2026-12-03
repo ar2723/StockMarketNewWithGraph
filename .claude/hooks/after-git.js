@@ -3,6 +3,7 @@
 const { execSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
 
 // 진단 로그: 훅이 실행됐는지, 무엇을 출력했는지 남긴다(.gitignore 대상). 64KB 넘으면 새로 시작.
 const LOG = path.join(__dirname, 'after-git.log');
@@ -13,12 +14,32 @@ const log = (line) => {
   } catch {}
 };
 
-const git = (args) => {
+const PROJECT_DIR = process.env.CLAUDE_PROJECT_DIR || process.cwd();
+let gitDir = PROJECT_DIR; // git 명령이 실제로 실행된 저장소. 아래에서 명령을 보고 정한다
+const git = (args, cwd = gitDir) => {
   try {
-    return execSync(`git ${args}`, { cwd: process.env.CLAUDE_PROJECT_DIR || process.cwd(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    return execSync(`git ${args}`, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   } catch {
     return '';
   }
+};
+
+// 경로 문자열을 절대 경로로: 따옴표, ~, $HOME, $env:USERPROFILE, Git Bash 의 /c/... 를 처리한다
+const resolvePath = (p, base) => {
+  p = p.replace(/^(["'])(.*)\1$/, '$2');
+  p = p.replace(/^(~|\$HOME|\$\{HOME\}|\$env:USERPROFILE|\$env:HOME)(?=$|[\\/])/i, os.homedir());
+  p = p.replace(/^\/([a-zA-Z])(?=\/|$)/, '$1:');
+  return path.resolve(base, p);
+};
+const toplevel = (dir) => git('rev-parse --show-toplevel', dir).replace(/\\/g, '/').toLowerCase();
+
+// git 이 실행된 디렉터리: 해당 git 의 -C 인자 > 그 앞의 마지막 cd/Set-Location/pushd > 훅 입력의 cwd
+const commandDir = (cmd, gitIndex, gitText, base) => {
+  const dashC = gitText.match(/\s-C\s+("[^"]+"|'[^']+'|\S+)/);
+  if (dashC) return resolvePath(dashC[1], base);
+  const before = cmd.slice(0, gitIndex);
+  const cds = [...before.matchAll(/(?:^|[;&|(])\s*(?:cd|Set-Location|sl|pushd)\s+(?:-LiteralPath\s+|-Path\s+)?("[^"]+"|'[^']+'|[^\s;&|]+)/gi)];
+  return cds.length ? resolvePath(cds[cds.length - 1][1], base) : base;
 };
 
 let raw = '';
@@ -26,10 +47,12 @@ process.stdin.on('data', (c) => (raw += c));
 process.stdin.on('end', () => {
   let cmd = '';
   let tool = '?';
+  let baseCwd = PROJECT_DIR;
   try {
     const input = JSON.parse(raw);
     cmd = input.tool_input?.command || '';
     tool = input.tool_name || '?';
+    baseCwd = input.cwd || PROJECT_DIR;
   } catch (e) {
     log(`stdin 파싱 실패: ${e.message} (${raw.length}바이트)`);
     return;
@@ -37,12 +60,22 @@ process.stdin.on('end', () => {
   const brief = cmd.split(/\r?\n/)[0].slice(0, 100);
 
   // 명령의 시작이나 ; && || | 뒤에 오는 git 만 본다(문자열 안의 "git push" 오탐 방지).
-  const GIT = String.raw`(?:^|[;&|(])\s*git(?:\s+-[cC]\s+\S+)*\s+`;
-  const isCommit = new RegExp(GIT + String.raw`commit\b`).test(cmd) && !/--dry-run/.test(cmd);
+  const GIT = String.raw`(?:^|[;&|(])\s*git(?:\s+-[cC]\s+(?:"[^"]+"|'[^']+'|\S+))*\s+`;
+  const commitMatch = cmd.match(new RegExp(GIT + String.raw`commit\b`));
+  const isCommit = !!commitMatch && !/--dry-run/.test(cmd);
   const pushMatch = cmd.match(new RegExp(GIT + String.raw`push\b([^;&|]*)`));
   const isPush = !!pushMatch && !/--dry-run|\s-n\b/.test(pushMatch[1]);
   if (!isCommit && !isPush) {
     if (/\bgit\b/.test(cmd)) log(`[${tool}] 해당 없음: ${brief}`);
+    return;
+  }
+
+  // 다른 저장소(~/.claude 등)에서 한 commit/push 는 이 프로젝트 테스트와 무관하므로 무시한다
+  const m = commitMatch || pushMatch;
+  gitDir = commandDir(cmd, m.index, m[0], baseCwd);
+  const target = toplevel(gitDir);
+  if (target !== toplevel(PROJECT_DIR)) {
+    log(`[${tool}] 다른 저장소(${target || gitDir}): ${brief}`);
     return;
   }
 
