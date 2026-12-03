@@ -2,14 +2,13 @@
 # 운영 스모크 테스트 (읽기 전용: 데이터를 만들거나 바꾸는 요청은 보내지 않는다)
 # Bookmate(scripts/smoke.sh) 구조를 가져왔다. 화면/API 가 늘어나면 2번 목록에 추가한다.
 #
-#   BASE_URL=https://<도메인> scripts/smoke.sh          # 전체 점검
-#   BASE_URL=https://<도메인> scripts/smoke.sh --quick  # 기동 확인(health UP)만. 문서만 바뀐 배포용
+#   scripts/smoke.sh                                    # 운영(https://stockgraph.p-e.kr) 전체 점검
+#   BASE_URL=https://<다른 주소> scripts/smoke.sh --quick  # 기동 확인(health UP)만. 문서만 바뀐 배포용
 #
 # 출력: 실패한 항목만 한 줄씩, 마지막에 "스모크: 통과 N/M" 또는 "스모크: 실패 K/M".
 # 종료 코드: 0 통과, 1 점검 실패, 2 앱이 뜨지 않음(502 등), 3 연결 불가(네트워크 문제 추정), 4 사용법 오류
 
-# TODO(Sprint 1): 운영 도메인이 정해지면 기본값으로 넣는다.
-BASE_URL="${BASE_URL:-}"
+BASE_URL="${BASE_URL:-https://stockgraph.p-e.kr}"
 [ -z "$BASE_URL" ] && { echo "스모크: BASE_URL 이 없다. 예) BASE_URL=https://example.p-e.kr $0"; exit 4; }
 HOST="${BASE_URL#https://}"; HOST="${HOST%%/*}"
 WAIT_TRIES="${WAIT_TRIES:-12}"   # 기동 대기: 10초 간격
@@ -50,7 +49,7 @@ if [ "$code" != 200 ]; then
 	if [ "$code" = 000 ]; then
 		echo "스모크: 연결 불가 ($BASE_URL). 앱이 아니라 네트워크/공유기 문제일 가능성이 높다."; exit 3
 	fi
-	echo "스모크: 앱 미기동 (/actuator/health $code, ${WAIT_TRIES}회 확인). 서버 로그 확인 필요: ssh hannoon 'docker compose -p stockgraph logs --tail 80 backend'"; exit 2
+	echo "스모크: 앱 미기동 (/actuator/health $code, ${WAIT_TRIES}회 확인). 서버 로그 확인 필요: ssh bookmate 'docker compose -p stockgraph logs --tail 80 backend'"; exit 2
 fi
 [ "$i" -gt 1 ] && echo "INFO  기동 대기 $(( (i-1)*10 ))초 후 health UP"
 

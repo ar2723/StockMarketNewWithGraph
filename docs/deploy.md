@@ -65,10 +65,16 @@ sudo bash /tmp/firewalld-bridge.sh          # 원복: sudo bash /tmp/firewalld-b
 
 **GHCR 패키지 공개**: 이미지에 `org.opencontainers.image.source` 라벨이 있어 패키지가 저장소에 연결되고, `GITHUB_TOKEN` 으로 처음 push 될 때 저장소의 공개 설정(public)을 따른다. 따로 바꿀 필요가 없다(2026-12-03 로그인 없이 pull 되는 것 확인). 이미지에는 시크릿이 없으므로 서버에 GHCR 로그인 토큰을 두지 않는다.
 
-## 도메인이 정해지면
+## 도메인: stockgraph.p-e.kr (호스트 nginx + TLS, 한 번만, 사용자가 sudo 로 실행)
 
-1. 호스트 nginx 에 server 블록 추가: `proxy_pass http://127.0.0.1:8090;`, `X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Proto` 헤더 설정, certbot 으로 TLS 발급, http → https 301
-2. `scripts/smoke.sh` 의 `BASE_URL` 기본값에 도메인을 넣는다
+DNS 는 `stockgraph.p-e.kr` → `bookmate.iptime.org`(CNAME). `infra/nginx-setup.sh` 가 http server 블록(→ `127.0.0.1:8090`)을 만들고 `nginx -t` 통과 시에만 reload 하며, `certbot --nginx --redirect` 로 인증서와 http → https 301 을 추가한다. 이미 certbot 이 고친 파일은 덮어쓰지 않는다.
+
+```bash
+curl -fsSL -o /tmp/nginx-setup.sh https://raw.githubusercontent.com/ar2723/StockMarketNewWithGraph/main/infra/nginx-setup.sh
+sudo bash /tmp/nginx-setup.sh --port 8090      # 사이트 끄기: sudo bash /tmp/nginx-setup.sh --undo
+```
+
+운영 스모크: `scripts/smoke.sh` (기본 BASE_URL 이 운영 도메인)
 
 ## 수동 배포·롤백
 
