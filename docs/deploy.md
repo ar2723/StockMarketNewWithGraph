@@ -54,7 +54,7 @@ cat /tmp/stockgraph-deploy        # → DEPLOY_SSH_KEY 에 붙여 넣는다
 | Secret | `DEPLOY_KNOWN_HOSTS` | 로컬에서 `ssh-keyscan -p <포트> <호스트>` 결과 |
 | Variable | `DEPLOY_ENABLED` | `true` (이 값을 넣기 전까지는 이미지 push 까지만 한다) |
 
-**GHCR 패키지 공개**: 첫 이미지 push 후 GitHub 프로필 → Packages → `stockgraph-backend`, `stockgraph-frontend` → Package settings → Change visibility → Public. 이미지에는 시크릿이 없고 저장소도 public 이라, 서버에 GHCR 로그인 토큰을 두지 않아도 되는 쪽을 택했다.
+**GHCR 패키지 공개**: 이미지에 `org.opencontainers.image.source` 라벨이 있어 패키지가 저장소에 연결되고, `GITHUB_TOKEN` 으로 처음 push 될 때 저장소의 공개 설정(public)을 따른다. 따로 바꿀 필요가 없다(2026-12-03 로그인 없이 pull 되는 것 확인). 이미지에는 시크릿이 없으므로 서버에 GHCR 로그인 토큰을 두지 않는다.
 
 ## 도메인이 정해지면
 
