@@ -23,35 +23,28 @@
 
 ## 서버 최초 설정 (한 번만, 사용자가 실행)
 
-```bash
-# 1) 디렉터리, 배포 스크립트, .env
-sudo mkdir -p /opt/stockgraph && sudo chown "$USER" /opt/stockgraph
-curl -fsSL -o /opt/stockgraph/deploy.sh \
-  https://raw.githubusercontent.com/ar2723/StockMarketNewWithGraph/main/infra/deploy.sh
-chmod 755 /opt/stockgraph/deploy.sh
-cat > /opt/stockgraph/.env <<EOF
-DB_PASSWORD=$(openssl rand -base64 24 | tr -d '/+=')
-FRONTEND_PORT=8090
-EOF
-chmod 600 /opt/stockgraph/.env
-ss -ltn | grep -q ':8090 ' && echo "8090 사용 중: .env 의 FRONTEND_PORT 변경 필요"
+배포에 쓸 일반 사용자(docker 그룹)로 미니 PC 에서 실행한다. 다시 실행해도 안전하다(`.env`, 등록된 키는 건드리지 않는다).
 
-# 2) 배포 전용 키 (서버에서 만들고, 개인키는 GitHub Secrets 에만 넣은 뒤 서버에서 지운다)
-ssh-keygen -t ed25519 -N '' -C stockgraph-deploy -f /tmp/stockgraph-deploy
-echo "command=\"/opt/stockgraph/deploy.sh\",no-pty,no-port-forwarding,no-agent-forwarding,no-X11-forwarding $(cat /tmp/stockgraph-deploy.pub)" >> ~/.ssh/authorized_keys
-cat /tmp/stockgraph-deploy        # → DEPLOY_SSH_KEY 에 붙여 넣는다
-# 붙여 넣은 뒤: rm /tmp/stockgraph-deploy /tmp/stockgraph-deploy.pub
+```bash
+curl -fsSL -o /tmp/stockgraph-setup.sh https://raw.githubusercontent.com/ar2723/StockMarketNewWithGraph/main/infra/server-setup.sh
+bash /tmp/stockgraph-setup.sh --host <외부 주소> [--port <외부 SSH 포트>]
 ```
+
+`infra/server-setup.sh` 가 하는 일:
+1. `/opt/stockgraph` 생성, `deploy.sh` 설치
+2. `.env` 생성: DB 비밀번호 랜덤, 8090 부터 빈 포트를 골라 `FRONTEND_PORT` 로 기록
+3. 배포 전용 ed25519 키 생성, `authorized_keys` 에 `command="/opt/stockgraph/deploy.sh"` 로 등록
+4. 아래 Secrets 값 출력. `DEPLOY_KNOWN_HOSTS` 는 서버의 호스트 공개키로 직접 만든다(네트워크로 받아 오는 `ssh-keyscan` 보다 믿을 수 있다). 개인키는 화면에 한 번 보여 주고 Enter 를 누르면 서버에서 지운다
 
 ## GitHub 설정 (Settings → Secrets and variables → Actions)
 
 | 종류 | 이름 | 값 |
 |---|---|---|
-| Secret | `DEPLOY_SSH_KEY` | 위에서 만든 개인키 전체 |
+| Secret | `DEPLOY_SSH_KEY` | 설치 스크립트가 출력한 개인키 전체(BEGIN~END) |
 | Secret | `DEPLOY_HOST` | 서버 주소(외부에서 접속 가능한 IP 또는 도메인) |
 | Secret | `DEPLOY_PORT` | SSH 포트 (22 면 생략 가능) |
 | Secret | `DEPLOY_USER` | 서버 사용자 |
-| Secret | `DEPLOY_KNOWN_HOSTS` | 로컬에서 `ssh-keyscan -p <포트> <호스트>` 결과 |
+| Secret | `DEPLOY_KNOWN_HOSTS` | 설치 스크립트가 출력한 줄 전체 |
 | Variable | `DEPLOY_ENABLED` | `true` (이 값을 넣기 전까지는 이미지 push 까지만 한다) |
 
 **GHCR 패키지 공개**: 이미지에 `org.opencontainers.image.source` 라벨이 있어 패키지가 저장소에 연결되고, `GITHUB_TOKEN` 으로 처음 push 될 때 저장소의 공개 설정(public)을 따른다. 따로 바꿀 필요가 없다(2026-12-03 로그인 없이 pull 되는 것 확인). 이미지에는 시크릿이 없으므로 서버에 GHCR 로그인 토큰을 두지 않는다.
